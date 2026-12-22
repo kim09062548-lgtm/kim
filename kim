@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INDUSTRIAL MACHINE MONITOR | ระบบแจ้งตรวจสอบความผิดปกติของเครื่องจักร</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Kanit & JetBrains Mono for Industrial Engineering look -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Kanit', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slateDark: '#0b1120',
+            steel: '#131c31',
+            safetyAmber: '#f59e0b',
+            alertRed: '#ef4444',
+            okGreen: '#10b981',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Industrial Blueprint Grid Background */
+    body {
+      background-color: #0b1120;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(to right, rgba(245, 158, 11, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(245, 158, 11, 0.03) 1px, transparent 1px);
+      background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+      color: #e2e8f0;
+    }
+
+    /* Hazard Stripe Accent */
+    .hazard-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        #f59e0b,
+        #f59e0b 10px,
+        #1e293b 10px,
+        #1e293b 20px
+      );
+    }
+
+    .hazard-stripe-red {
+      background: repeating-linear-gradient(
+        -45deg,
+        #ef4444,
+        #ef4444 10px,
+        #1e293b 10px,
+        #1e293b 20px
+      );
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #f59e0b;
+    }
+
+    /* Toast Slide Animation */
+    @keyframes slideInRight {
+      from {
+        transform: translateX(110%);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    .toast-enter {
+      animation: slideInRight 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Pulse indicator */
+    @keyframes statusPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.25); }
+    }
+    .pulse-dot {
+      animation: statusPulse 1.5s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Toast Alert Container (Top Right) -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-3 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"></div>
+
+  <!-- Top Hazard Bar -->
+  <div class="h-1.5 w-full hazard-stripe"></div>
+
+  <!-- Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-700/80 bg-slate-900/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="flex h-11 w-11 items-center justify-center rounded-lg border border-amber-500/50 bg-amber-500/10 text-amber-400 shadow-lg shadow-amber-500/10">
+          <!-- Industrial Gear SVG -->
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-mono text-base font-bold tracking-wider text-amber-400 sm:text-lg">
+              INDUSTRIAL MACHINE MONITOR
+            </h1>
+            <span class="hidden rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-400 sm:inline-flex items-center gap-1">
+              <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 pulse-dot"></span> LIVE
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">ระบบแจ้งตรวจสอบความผิดปกติของเครื่องจักร (Anomaly Reporting System)</p>
+        </div>
+      </div>
+
+      <!-- Header Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Sound Toggle Button -->
+        <button id="toggleSoundBtn" type="button" title="เปิด/ปิดเสียงแจ้งเตือน" class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300">
+          <svg id="soundOnIcon" class="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <svg id="soundOffIcon" class="hidden h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+          </svg>
+          <span id="soundLabel" class="hidden sm:inline">เสียงเตือน: เปิด</span>
+        </button>
+
+        <!-- Notification Bell Dropdown Trigger -->
+        <div class="relative">
+          <button id="bellBtn" type="button" class="relative flex items-center justify-center rounded-lg border border-slate-700 bg-slate-800/80 p-2 text-slate-200 transition hover:border-amber-500/50 hover:text-amber-300" aria-label="การแจ้งเตือน">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span id="unreadBadge" class="hidden absolute -top-1.5 -right-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[10px] font-bold text-white shadow-md shadow-red-500/40">0</span>
+          </button>
+
+          <!-- Dropdown Panel -->
+          <div id="alertDropdown" class="hidden absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/60 z-50 overflow-hidden">
+            <div class="flex items-center justify-between border-b border-slate-700/80 bg-slate-800/70 px-4 py-2.5">
+              <h3 class="text-sm font-semibold text-amber-400">รายการแจ้งเตือนความผิดปกติ</h3>
+              <button id="markAllReadBtn" type="button" class="text-xs text-slate-300 hover:text-white underline decoration-slate-500">อ่านทั้งหมด</button>
+            </div>
+            <div id="alertList" class="max-h-80 overflow-y-auto divide-y divide-slate-800">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+    <!-- Dashboard Summary Cards -->
+    <section aria-label="สรุปสถานะเครื่องจักร">
+      <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <!-- Total Machines -->
+        <div class="relative overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/80 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-slate-400">เครื่องจักรทั้งหมด (Total)</span>
+            <span class="rounded-lg bg-slate-800 p-2 text-slate-300">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+              </svg>
+            </span>
+          </div>
+          <p id="statTotal" class="mt-2 font-mono text-3xl font-bold text-white">0</p>
+          <p class="mt-1 text-[11px] text-slate-400">หน่วยที่อยู่ในการเฝ้าระวัง</p>
+          <div class="absolute bottom-0 left-0 h-1 w-full bg-slate-600"></div>
+        </div>
+
+        <!-- Normal -->
+        <div class="relative overflow-hidden rounded-xl border border-emerald-500/30 bg-slate-900/80 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-emerald-400">ทำงานปกติ (Normal)</span>
+            <span class="rounded-lg bg-emerald-500/10 p-2 text-emerald-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <p id="statNormal" class="mt-2 font-mono text-3xl font-bold text-emerald-400">0</p>
+          <p class="mt-1 text-[11px] text-slate-400">พร้อมใช้งานเต็มประสิทธิภาพ</p>
+          <div class="absolute bottom-0 left-0 h-1 w-full bg-emerald-500"></div>
+        </div>
+
+        <!-- Warning -->
+        <div class="relative overflow-hidden rounded-xl border border-amber-500/40 bg-slate-900/80 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-amber-400">เฝ้าระวัง/รอตรวจ (Warning)</span>
+            <span class="rounded-lg bg-amber-500/10 p-2 text-amber-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </span>
+          </div>
+          <p id="statWarning" class="mt-2 font-mono text-3xl font-bold text-amber-400">0</p>
+          <p class="mt-1 text-[11px] text-slate-400">พบความผิดปกติเล็กน้อย</p>
+          <div class="absolute bottom-0 left-0 h-1 w-full bg-amber-500"></div>
+        </div>
+
+        <!-- Critical -->
+        <div class="relative overflow-hidden rounded-xl border border-red-500/40 bg-slate-900/80 p-4 shadow-lg">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-red-400">ชำรุด/หยุดทำงาน (Critical)</span>
+            <span class="rounded-lg bg-red-500/10 p-2 text-red-400">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </span>
+          </div>
+          <p id="statCritical" class="mt-2 font-mono text-3xl font-bold text-red-400">0</p>
+          <p class="mt-1 text-[11px] text-slate-400">ต้องหยุดซ่อมบำรุงด่วน</p>
+          <div class="absolute bottom-0 left-0 h-1 w-full hazard-stripe-red"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Grid: Form + Machine Status Grid -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <!-- Report Form (Left / 5 columns on desktop) -->
+      <section class="lg:col-span-5">
+        <div class="rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-xl overflow-hidden">
+          <div class="border-b border-slate-700/80 bg-slate-800/80 px-5 py-3.5 flex items-center gap-2.5">
+            <span class="h-2.5 w-2.5 rounded-sm bg-amber-400"></span>
+            <h2 class="text-base font-semibold text-white">แบบฟอร์มแจ้งการตรวจสอบเครื่องจักร</h2>
+          </div>
+
+          <form id="reportForm" class="p-5 space-y-4">
+            <!-- Machine Selection -->
+            <div>
+              <label for="machineSelect" class="block text-xs font-medium text-slate-300 mb-1.5">
+                รหัส / ชื่อเครื่องจักร (Machine ID) <span class="text-red-400">*</span>
+              </label>
+              <select id="machineSelect" required class="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500">
+                <option value="CNC-01">CNC-01 (เครื่องกัด CNC แกนแนวตั้ง)</option>
+                <option value="Lathe-02">Lathe-02 (เครื่องกลึงอัตโนมัติ)</option>
+                <option value="Milling-03">Milling-03 (เครื่องมิลลิ่งความละเอียดสูง)</option>
+                <option value="Press-04">Press-04 (เครื่องปั๊มไฮดรอลิก 100 ตัน)</option>
+                <option value="Conveyor-05">Conveyor-05 (ระบบสายพานลำเลียงหลัก)</option>
+                <option value="Compressor-06">Compressor-06 (เครื่องอัดอากาศอุตสาหกรรม)</option>
+                <option value="__custom__">+ ระบุรหัสเครื่องจักรเอง...</option>
+              </select>
+              <input id="customMachineInput" type="text" placeholder="ระบุรหัส/ชื่อเครื่องจักร เช่น Robot-07" class="mt-2 hidden w-full rounded-lg border border-amber-500/60 bg-slate-800 px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-amber-400 focus:outline-none" />
+            </div>
+
+            <!-- Reporter Name -->
+            <div>
+              <label for="reporterName" class="block text-xs font-medium text-slate-300 mb-1.5">
+                ชื่อผู้แจ้งตรวจสอบ (Inspector Name) <span class="text-red-400">*</span>
+              </label>
+              <input id="reporterName" type="text" required placeholder="เช่น วิศวกรสมชาย / ช่างเทคนิค A" class="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2.5 text-sm text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500" />
+            </div>
+
+            <!-- Machine Status Radio Cards -->
+            <div>
+              <span class="block text-xs font-medium text-slate-300 mb-1.5">
+                สถานะของเครื่องจักร (Machine Status) <span class="text-red-400">*</span>
+              </span>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label class="cursor-pointer">
+                  <input type="radio" name="status" value="normal" class="peer sr-only" checked />
+                  <div class="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2.5 text-center transition peer-checked:border-emerald-500 peer-checked:bg-emerald-500/15 peer-checked:text-emerald-300">
+                    <div class="text-xs font-semibold">ปกติ (Normal)</div>
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="status" value="warning" class="peer sr-only" />
+                  <div class="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2.5 text-center transition peer-checked:border-amber-500 peer-checked:bg-amber-500/15 peer-checked:text-amber-300">
+                    <div class="text-xs font-semibold">เฝ้าระวัง (Warning)</div>
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="status" value="critical" class="peer sr-only" />
+                  <div class="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2.5 text-center transition peer-checked:border-red-500 peer-checked:bg-red-500/15 peer-checked:text-red-300">
+                    <div class="text-xs font-semibold">ชำรุด/ฉุกเฉิน (Critical)</div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Suspected Faulty Parts -->
+            <div>
+              <span class="block text-xs font-medium text-slate-300 mb-1.5">
+                ชิ้นส่วนที่คาดว่าจะชำรุด (Suspected Parts)
+              </span>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="มอเตอร์ (Motor)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>มอเตอร์ (Motor)</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="สายพาน (Belt)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>สายพาน (Belt)</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="ตลับลูกปืน (Bearing)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>ตลับลูกปืน (Bearing)</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="ระบบไฮดรอลิก (Hydraulic)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>ระบบไฮดรอลิก</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="เซ็นเซอร์ (Sensor)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>เซ็นเซอร์ (Sensor)</span>
+                </label>
+                <label class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/60 px-2.5 py-2 cursor-pointer hover:border-slate-500">
+                  <input type="checkbox" name="parts" value="ชุดควบคุม (PLC/Controller)" class="h-4 w-4 rounded border-slate-500 bg-slate-900 text-amber-500 focus:ring-amber-500" />
+                  <span>ชุดควบคุม (PLC)</span>
+                </label>
+              </div>
+              <input id="otherPartsInput" type="text" placeholder="ระบุชิ้นส่วนอื่นๆ เพิ่มเติม (คั่นด้วยจุลภาค ,)" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-xs text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none" />
+            </div>
+
+            <!-- Details Textarea -->
+            <div>
+              <label for="detailsInput" class="block text-xs font-medium text-slate-300 mb-1.5">
+                รายละเอียดอาการเพิ่มเติม (Observations)
+              </label>
+              <textarea id="detailsInput" rows="3" placeholder="เช่น มีเสียงดังผิดปกติบริเวณแกนหมุน ความร้อนขึ้นสูงเกิน 75°C..." class="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"></textarea>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="submit" class="w-full flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-amber-500/20 transition hover:bg-amber-400 active:scale-[0.99]">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+              ส่งรายงานการตรวจสอบ
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Machine Status Grid (Right / 7 columns on desktop) -->
+      <section class="lg:col-span-7 flex flex-col gap-6">
+        <div class="rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-xl overflow-hidden">
+          <div class="border-b border-slate-700/80 bg-slate-800/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+              <span class="h-2.5 w-2.5 rounded-sm bg-emerald-400"></span>
+              <h2 class="text-base font-semibold text-white">สถานะเครื่องจักรล่าสุด (Machine Status Grid)</h2>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">อัปเดตตามรายงานล่าสุดของแต่ละเครื่อง</span>
+          </div>
+          <div id="machineGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-4">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Quick Legend & System Info Card -->
+        <div class="rounded-xl border border-slate-700/80 bg-slate-900/70 px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex items-center gap-1.5">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+              <span class="text-slate-300">ปกติ (Normal)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+              <span class="text-slate-300">เฝ้าระวัง (Warning)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="h-2.5 w-2.5 rounded-full bg-red-500"></span>
+              <span class="text-slate-300">ชำรุด/ฉุกเฉิน (Critical)</span>
+            </div>
+          </div>
+          <button id="resetDemoBtn" type="button" class="rounded border border-slate-600 px-2.5 py-1 text-[11px] text-slate-300 hover:border-amber-500 hover:text-amber-300 transition">
+            รีเซ็ตข้อมูลจำลอง
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Inspection Log Table -->
+    <section class="rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-xl overflow-hidden">
+      <div class="border-b border-slate-700/80 bg-slate-800/80 px-5 py-3.5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="h-2.5 w-2.5 rounded-sm bg-sky-400"></span>
+          <h2 class="text-base font-semibold text-white">บันทึกประวัติการแจ้งตรวจสอบ (Inspection Log)</h2>
+        </div>
+
+        <!-- Search & Filter -->
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="searchInput" type="text" placeholder="ค้นหาเครื่องจักร / ผู้แจ้ง / ชิ้นส่วน..." class="w-full sm:w-56 rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none" />
+          <select id="statusFilter" class="rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none">
+            <option value="all">สถานะทั้งหมด</option>
+            <option value="normal">ปกติ (Normal)</option>
+            <option value="warning">เฝ้าระวัง (Warning)</option>
+            <option value="critical">ชำรุด/ฉุกเฉิน (Critical)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[820px] text-left text-xs">
+          <thead class="border-b border-slate-700/80 bg-slate-800/50 text-[11px] uppercase tracking-wider text-slate-400 font-mono">
+            <tr>
+              <th class="px-4 py-3">เวลาที่แจ้ง</th>
+              <th class="px-4 py-3">เครื่องจักร</th>
+              <th class="px-4 py-3">ชื่อผู้แจ้ง</th>
+              <th class="px-4 py-3">สถานะ</th>
+              <th class="px-4 py-3">ชิ้นส่วนที่คาดว่าจะชำรุด</th>
+              <th class="px-4 py-3">รายละเอียด</th>
+              <th class="px-4 py-3">การดำเนินการ</th>
+            </tr>
+          </thead>
+          <tbody id="logTableBody" class="divide-y divide-slate-800/80">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+      <div id="emptyLogMsg" class="hidden py-10 text-center text-sm text-slate-400">
+        ไม่พบข้อมูลรายงานที่ตรงกับเงื่อนไขการค้นหา
+      </div>
+    </section>
+  </main>
+
+  <footer class="mt-10 border-t border-slate-800 py-5 text-center text-xs text-slate-500">
+    INDUSTRIAL MACHINE MONITOR &bull; บันทึกข้อมูลอัตโนมัติลงใน LocalStorage บนเบราว์เซอร์ของคุณ
+  </footer>
+
+  <script>
+    // ==============================
+    // Configuration & Initial Data
+    // ==============================
+    const STORAGE_KEY = 'industrial_machine_reports_v1';
+    const SOUND_KEY = 'industrial_machine_sound_v1';
+
+    const DEFAULT_MACHINES = [
+      { id: 'CNC-01', name: 'เครื่องกัด CNC แกนแนวตั้ง' },
+      { id: 'Lathe-02', name: 'เครื่องกลึงอัตโนมัติ' },
+      { id: 'Milling-03', name: 'เครื่องมิลลิ่งความละเอียดสูง' },
+      { id: 'Press-04', name: 'เครื่องปั๊มไฮดรอลิก 100 ตัน' },
+      { id: 'Conveyor-05', name: 'ระบบสายพานลำเลียงหลัก' },
+      { id: 'Compressor-06', name: 'เครื่องอัดอากาศอุตสาหกรรม' },
+    ];
+
+    function getInitialMockReports() {
+      const now = Date.now();
+      return [
+        {
+          id: 'rep-1001',
+          timestamp: now - 1000 * 60 * 140,
+          machineId: 'CNC-01',
+          reporter: 'สมชาย วิศวกรรม',
+          status: 'normal',
+          parts: [],
+          details: 'ตรวจเช็กรอบเช้า ค่าความแม่นยำและการหล่อลื่นอยู่ในเกณฑ์ปกติ',
+          actionStatus: 'resolved',
+          read: true,
+        },
+        {
+          id: 'rep-1002',
+          timestamp: now - 1000 * 60 * 48,
+          machineId: 'Conveyor-05',
+          reporter: 'กิตติพงษ์ ช่างเทคนิค',
+          status: 'warning',
+          parts: ['สายพาน (Belt)', 'ตลับลูกปืน (Bearing)'],
+          details: 'มีเสียงดังเอี๊ยดเป็นจังหวะบริเวณลูกกลิ้งท้ายสายพาน คาดว่าตลับลูกปืนเริ่มสึกหรอ',
+          actionStatus: 'in_progress',
+          read: false,
+        },
+        {
+          id: 'rep-1003',
+          timestamp: now - 1000 * 60 * 15,
+          machineId: 'Press-04',
+          reporter: 'อรรถพล ฝ่ายผลิต',
+          status: 'critical',
+          parts: ['ระบบไฮดรอลิก (Hydraulic)', 'เซ็นเซอร์ (Sensor)'],
+          details: 'แรงดันน้ำมันไฮดรอลิกตกกะทันหัน เครื่องหยุดทำงานอัตโนมัติ ต้องตรวจสอบด่วน',
+          actionStatus: 'pending',
+          read: false,
+        },
+      ];
+    }
+
+    // ==============================
+    // State Management
+    // ==============================
+    let reports = loadReports();
+    let soundEnabled = localStorage.getItem(SOUND_KEY) !== 'false';
+
+    function loadReports() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const mock = getInitialMockReports();
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(mock));
+          return mock;
+        }
+        return JSON.parse(raw);
+      } catch (e) {
+        return getInitialMockReports();
+      }
+    }
+
+    function saveReports() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(reports));
+    }
+
+    // ==============================
+    // Web Audio API Alert Sound
+    // ==============================
+    function playAlertSound(severity) {
+      if (!soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        const playBeep = (freq, start, duration, type = 'square') => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.08, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + duration);
+        };
+
+        if (severity === 'critical') {
+          playBeep(880, now, 0.16, 'sawtooth');
+          playBeep(660, now + 0.19, 0.16, 'sawtooth');
+          playBeep(880, now + 0.38, 0.24, 'sawtooth');
+        } else {
+          playBeep(520, now, 0.18, 'triangle');
+          playBeep(620, now + 0.22, 0.22, 'triangle');
+        }
+      } catch (e) {
+        // Ignore audio errors if blocked by browser policy
+      }
+    }
+
+    // ==============================
+    // UI Helpers
+    // ==============================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleString('th-TH', {
+        day: '2-digit',
+        month: '2-digit',
+        year: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function getStatusMeta(status) {
+      if (status === 'critical') {
+        return {
+          label: 'ชำรุด/ฉุกเฉิน',
+          badgeClass: 'border-red-500/50 bg-red-500/15 text-red-400',
+          barClass: 'bg-red-500',
+          dotClass: 'bg-red-500 pulse-dot',
+        };
+      }
+      if (status === 'warning') {
+        return {
+          label: 'เฝ้าระวัง',
+          badgeClass: 'border-amber-500/50 bg-amber-500/15 text-amber-400',
+          barClass: 'bg-amber-500',
+          dotClass: 'bg-amber-500',
+        };
+      }
+      return {
+        label: 'ปกติ',
+        badgeClass: 'border-emerald-500/50 bg-emerald-500/15 text-emerald-400',
+        barClass: 'bg-emerald-500',
+        dotClass: 'bg-emerald-500',
+      };
+    }
+
+    function getActionMeta(actionStatus) {
+      if (actionStatus === 'resolved') {
+        return { label: 'แก้ไขเสร็จสิ้น', cls: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' };
+      }
+      if (actionStatus === 'in_progress') {
+        return { label: 'กำลังตรวจสอบ', cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10' };
+      }
+      return { label: 'รอดำเนินการ', cls: 'text-slate-300 border-slate-600 bg-slate-800' };
+    }
+
+    // ==============================
+    // Toast Notification
+    // ==============================
+    function showToast(report) {
+      const container = document.getElementById('toastContainer');
+      const isCrit = report.status === 'critical';
+      const borderCls = isCrit ? 'border-red-500 bg-slate-900/95' : 'border-amber-500 bg-slate-900/95';
+      const titleColor = isCrit ? 'text-red-400' : 'text-amber-400';
+      const titleText = isCrit ? '🚨 แจ้งเตือนฉุกเฉิน (CRITICAL)' : '⚠️ แจ้งเตือนเฝ้าระวัง (WARNING)';
+      const partsText = report.parts.length ? report.parts.join(', ') : 'ไม่ได้ระบุ';
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto toast-enter rounded-xl border-l-4 ${borderCls} border border-r-slate-700 border-t-slate-700 border-b-slate-700 p-4 shadow-2xl shadow-black/70`;
+      toast.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div class="text-xs font-bold tracking-wide ${titleColor}">${titleText}</div>
+          <button type="button" class="text-slate-400 hover:text-white text-sm leading-none" aria-label="ปิด">&times;</button>
+        </div>
+        <div class="mt-1.5 text-sm font-semibold text-white">เครื่องจักร: <span class="font-mono text-amber-300">${escapeHtml(report.machineId)}</span></div>
+        <div class="mt-0.5 text-xs text-slate-300">ผู้แจ้ง: ${escapeHtml(report.reporter)}</div>
+        <div class="mt-0.5 text-xs text-slate-400">ชิ้นส่วนที่คาดว่าชำรุด: ${escapeHtml(partsText)}</div>
+      `;
+
+      toast.querySelector('button').addEventListener('click', () => toast.remove());
+      container.prepend(toast);
+
+      setTimeout(() => {
+        toast.style.transition = 'opacity 0.3s, transform 0.3s';
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(100%)';
+        setTimeout(() => toast.remove(), 320);
+      }, 6500);
+    }
+
+    // ==============================
+    // Rendering Functions
+    // ==============================
+    function getLatestStatusMap() {
+      const map = new Map();
+      // Ensure default machines exist
+      DEFAULT_MACHINES.forEach((m) => {
+        map.set(m.id, { machineId: m.id, name: m.name, status: 'normal', lastReport: null });
+      });
+
+      // Sort reports oldest -> newest so latest overwrites
+      const sorted = [...reports].sort((a, b) => a.timestamp - b.timestamp);
+      sorted.forEach((r) => {
+        const existing = map.get(r.machineId) || { machineId: r.machineId, name: 'เครื่องจักรเพิ่มเอง', status: 'normal', lastReport: null };
+        existing.status = r.status;
+        existing.lastReport = r;
+        map.set(r.machineId, existing);
+      });
+      return map;
+    }
+
+    function renderDashboardAndGrid() {
+      const statusMap = getLatestStatusMap();
+      let total = 0, normal = 0, warning = 0, critical = 0;
+
+      const grid = document.getElementById('machineGrid');
+      grid.innerHTML = '';
+
+      statusMap.forEach((info) => {
+        total++;
+        if (info.status === 'normal') normal++;
+        else if (info.status === 'warning') warning++;
+        else if (info.status === 'critical') critical++;
+
+        const meta = getStatusMeta(info.status);
+        const lastTime = info.lastReport ? formatTime(info.lastReport.timestamp) : 'ยังไม่มีรายงาน';
+        const lastReporter = info.lastReport ? info.lastReport.reporter : '-';
+
+        const card = document.createElement('div');
+        card.className = 'relative overflow-hidden rounded-lg border border-slate-700/80 bg-slate-800/60 p-3.5 transition hover:border-slate-500';
+        card.innerHTML = `
+          <div class="absolute left-0 top-0 h-full w-1.5 ${meta.barClass}"></div>
+          <div class="pl-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-sm font-bold text-white">${escapeHtml(info.machineId)}</span>
+              <span class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${meta.badgeClass}">
+                <span class="h-1.5 w-1.5 rounded-full ${meta.dotClass}"></span>
+                ${meta.label}
+              </span>
+            </div>
+            <p class="mt-1 truncate text-[11px] text-slate-400">${escapeHtml(info.name)}</p>
+            <div class="mt-3 flex items-center justify-between border-t border-slate-700/60 pt-2 text-[10px] text-slate-400">
+              <span class="truncate">ล่าสุด: ${escapeHtml(lastReporter)}</span>
+              <span class="font-mono shrink-0">${escapeHtml(lastTime)}</span>
+            </div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statNormal').textContent = normal;
+      document.getElementById('statWarning').textContent = warning;
+      document.getElementById('statCritical').textContent = critical;
+    }
+
+    function renderNotifications() {
+      const alerts = reports
+        .filter((r) => r.status === 'warning' || r.status === 'critical')
+        .sort((a, b) => b.timestamp - a.timestamp);
+
+      const unreadCount = alerts.filter((a) => !a.read).length;
+      const badge = document.getElementById('unreadBadge');
+      if (unreadCount > 0) {
+        badge.textContent = unreadCount;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      const list = document.getElementById('alertList');
+      if (alerts.length === 0) {
+        list.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">ไม่มีรายการแจ้งเตือนความผิดปกติ</div>`;
+        return;
+      }
+
+      list.innerHTML = alerts.map((a) => {
+        const meta = getStatusMeta(a.status);
+        const unreadBg = a.read ? '' : 'bg-slate-800/70';
+        return `
+          <div class="p-3 text-xs ${unreadBg} hover:bg-slate-800 transition">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono font-bold text-white">${escapeHtml(a.machineId)}</span>
+              <span class="rounded border px-1.5 py-0.5 text-[10px] ${meta.badgeClass}">${meta.label}</span>
+            </div>
+            <p class="mt-1 text-slate-300">ผู้แจ้ง: ${escapeHtml(a.reporter)}</p>
+            ${a.parts.length ? `<p class="mt-0.5 text-slate-400">ชิ้นส่วน: ${escapeHtml(a.parts.join(', '))}</p>` : ''}
+            <p class="mt-1 font-mono text-[10px] text-slate-500">${formatTime(a.timestamp)}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderTable() {
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filter = document.getElementById('statusFilter').value;
+
+      const filtered = [...reports]
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .filter((r) => {
+          if (filter !== 'all' && r.status !== filter) return false;
+          if (!query) return true;
+          const hay = `${r.machineId} ${r.reporter} ${r.parts.join(' ')} ${r.details}`.toLowerCase();
+          return hay.includes(query);
+        });
+
+      const tbody = document.getElementById('logTableBody');
+      const emptyMsg = document.getElementById('emptyLogMsg');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+
+      emptyMsg.classList.add('hidden');
+      tbody.innerHTML = filtered.map((r) => {
+        const sMeta = getStatusMeta(r.status);
+        const aMeta = getActionMeta(r.actionStatus);
+        const partsHtml = r.parts.length
+          ? r.parts.map((p) => `<span class="inline-block rounded bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 mr-1 mb-1">${escapeHtml(p)}</span>`).join('')
+          : '<span class="text-slate-500">-</span>';
+
+        return `
+          <tr class="hover:bg-slate-800/40 transition align-top">
+            <td class="px-4 py-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">${formatTime(r.timestamp)}</td>
+            <td class="px-4 py-3 font-mono font-bold text-amber-300 whitespace-nowrap">${escapeHtml(r.machineId)}</td>
+            <td class="px-4 py-3 text-slate-200 whitespace-nowrap">${escapeHtml(r.reporter)}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${sMeta.badgeClass}">
+                ${sMeta.label}
+              </span>
+            </td>
+            <td class="px-4 py-3 max-w-[200px]">${partsHtml}</td>
+            <td class="px-4 py-3 text-slate-300 max-w-[240px]">${r.details ? escapeHtml(r.details) : '<span class="text-slate-500">-</span>'}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <div class="flex flex-col gap-1.5">
+                <span class="inline-block w-fit rounded border px-1.5 py-0.5 text-[10px] ${aMeta.cls}">${aMeta.label}</span>
+                <div class="flex items-center gap-1">
+                  ${r.actionStatus !== 'in_progress' && r.actionStatus !== 'resolved' ? `
+                    <button type="button" onclick="updateActionStatus('${r.id}', 'in_progress')" class="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300 hover:bg-amber-500/20">รับทราบ</button>
+                  ` : ''}
+                  ${r.actionStatus !== 'resolved' ? `
+                    <button type="button" onclick="updateActionStatus('${r.id}', 'resolved')" class="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-300 hover:bg-emerald-500/20">แก้ไขเสร็จสิ้น</button>
+                  ` : ''}
+                  <button type="button" onclick="deleteReport('${r.id}')" class="rounded border border-red-500/40 bg-red-500/10 px-2 py-1 text-[10px] text-red-300 hover:bg-red-500/20">ลบ</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderDashboardAndGrid();
+      renderNotifications();
+      renderTable();
+    }
+
+    // ==============================
+    // Actions
+    // ==============================
+    window.updateActionStatus = function (id, newStatus) {
+      const target = reports.find((r) => r.id === id);
+      if (!target) return;
+      target.actionStatus = newStatus;
+      if (newStatus === 'resolved') target.read = true;
+      saveReports();
+      renderAll();
+    };
+
+    window.deleteReport = function (id) {
+      reports = reports.filter((r) => r.id !== id);
+      saveReports();
+      renderAll();
+    };
+
+    function updateSoundUI() {
+      const onIcon = document.getElementById('soundOnIcon');
+      const offIcon = document.getElementById('soundOffIcon');
+      const label = document.getElementById('soundLabel');
+      if (soundEnabled) {
+        onIcon.classList.remove('hidden');
+        offIcon.classList.add('hidden');
+        label.textContent = 'เสียงเตือน: เปิด';
+      } else {
+        onIcon.classList.add('hidden');
+        offIcon.classList.remove('hidden');
+        label.textContent = 'เสียงเตือน: ปิด';
+      }
+    }
+
+    // ==============================
+    // Event Listeners
+    // ==============================
+    document.getElementById('machineSelect').addEventListener('change', (e) => {
+      const customInput = document.getElementById('customMachineInput');
+      if (e.target.value === '__custom__') {
+        customInput.classList.remove('hidden');
+        customInput.required = true;
+        customInput.focus();
+      } else {
+        customInput.classList.add('hidden');
+        customInput.required = false;
+      }
+    });
+
+    document.getElementById('reportForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const selectVal = document.getElementById('machineSelect').value;
+      const customVal = document.getElementById('customMachineInput').value.trim();
+      const machineId = selectVal === '__custom__' ? (customVal || 'Custom-Machine') : selectVal;
+      const reporter = document.getElementById('reporterName').value.trim();
+      const status = document.querySelector('input[name="status"]:checked').value;
+      const checkedParts = Array.from(document.querySelectorAll('input[name="parts"]:checked')).map((el) => el.value);
+      const otherParts = document.getElementById('otherPartsInput').value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const details = document.getElementById('detailsInput').value.trim();
+
+      const newReport = {
+        id: 'rep-' + Date.now(),
+        timestamp: Date.now(),
+        machineId,
+        reporter,
+        status,
+        parts: [...checkedParts, ...otherParts],
+        details,
+        actionStatus: status === 'normal' ? 'resolved' : 'pending',
+        read: status === 'normal',
+      };
+
+      reports.push(newReport);
+      saveReports();
+      renderAll();
+
+      if (status === 'warning' || status === 'critical') {
+        showToast(newReport);
+        playAlertSound(status);
+      }
+
+      e.target.reset();
+      document.getElementById('customMachineInput').classList.add('hidden');
+      document.getElementById('customMachineInput').required = false;
+    });
+
+    document.getElementById('toggleSoundBtn').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem(SOUND_KEY, String(soundEnabled));
+      updateSoundUI();
+    });
+
+    document.getElementById('bellBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('alertDropdown').classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      const dropdown = document.getElementById('alertDropdown');
+      const bell = document.getElementById('bellBtn');
+      if (!dropdown.contains(e.target) && !bell.contains(e.target)) {
+        dropdown.classList.add('hidden');
+      }
+    });
+
+    document.getElementById('markAllReadBtn').addEventListener('click', () => {
+      reports.forEach((r) => { r.read = true; });
+      saveReports();
+      renderNotifications();
+    });
+
+    document.getElementById('searchInput').addEventListener('input', renderTable);
+    document.getElementById('statusFilter').addEventListener('change', renderTable);
+
+    document.getElementById('resetDemoBtn').addEventListener('click', () => {
+      reports = getInitialMockReports();
+      saveReports();
+      renderAll();
+    });
+
+    // Initialize
+    updateSoundUI();
+    renderAll();
+  </script>
+</body>
+</html>
